@@ -886,9 +886,14 @@ async function doShare(){
   try{ await shareCopy(text+'\n'+url); shareToast(ls.map(L=>SHARE[L].copied).join(' · ')) }
   catch(e){ shareToast(ls.map(L=>SHARE[L].fail).join(' · ')) }
 }
+function shareTopBlock(){
+  const ls=shareLangs(), lab=ls.map(L=>`<span>${esc(SHARE[L].btn)}</span>`).join('<span class="sbsep" aria-hidden="true">·</span>');
+  return `<div class="sharetoprow"><button type="button" class="sharebtn sharetop" id="shareDayTop">${SHARE_ICON.replace('width="20" height="20"','width="16" height="16"')}${lab}</button></div>`;
+}
 function mountShare(m,d){
   shareDay=d; m.insertAdjacentHTML('beforeend',shareBlock());
-  const b=m.querySelector('#shareDay'); if(b) b.addEventListener('click',doShare);
+  m.insertAdjacentHTML('afterbegin',shareTopBlock());
+  m.querySelectorAll('.sharebtn').forEach(b=>b.addEventListener('click',doShare));
 }
 function shareQueryDate(){ try{ const q=new URLSearchParams(location.search).get('d'); return valid(q)?q:'' }catch(e){ return '' } }
 
