@@ -157,7 +157,7 @@ async function show(iso,opts){
   let h=notice?`<p class="note">${esc(notice)}</p>`:'';
   langs.forEach((L,i)=>{ if(i) h+='<div class="lang-div">Превод на македонски / Macedonian translation</div>'; h+=section(L,d,r.month)});
   h+=iconBlock(ic,iso);
-  const m=$('#day'); m.innerHTML=h; m.dataset.date=iso;
+  const m=$('#day'); m.innerHTML=h; m.dataset.date=iso; mountShare(m,d);
   m.querySelectorAll('details').forEach(x=>x.addEventListener('toggle',()=>{ if(x.dataset.prog) return; open[x.dataset.sec]=x.open;LS.set('open',open)}));
   m.querySelectorAll('.speak').forEach(b=>b.addEventListener('click',()=>TTS.fromDay()));
   const goLife=a=>{const t=document.getElementById(a.dataset.life); if(!t) return; const hd=document.querySelector('header#top'); if(hd) document.documentElement.style.setProperty('--hdrh',hd.offsetHeight+'px'); const dt=t.closest('details'); if(dt&&!dt.open) dt.open=true;
@@ -841,6 +841,57 @@ const Updater=(function(){
 })();
 window.MPC_UPD=Updater;
 
+/* ---------- share this day (button at the bottom of each day) ---------- */
+let shareDay=null;
+const SHARE={
+  en:{app:'Macedonian Orthodox Daily',btn:'Share this day',comm:'Commemorations',rd:'Readings',more:n=>`and ${n} more`,copied:'Link copied',fail:'Could not copy the link'},
+  mk:{app:'Macedonian Orthodox Daily',btn:'Сподели го денот',comm:'Се празнува',rd:'Читања',more:n=>`и уште ${n}`,copied:'Врската е копирана',fail:'Врската не можеше да се копира'}
+};
+const SHARE_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const shareLangs=()=>lang==='both'?['en','mk']:lang==='mk'?['mk']:['en'];
+function shareUrl(iso){ const u=new URL(location.href); u.search=''; u.hash=''; u.searchParams.set('d',iso); return u.toString()+'#'+iso }
+function shareRef(h){ h=String(h||'').replace(/\s+/g,' ').trim(); const i=h.indexOf(' – '); return i>0?h.slice(0,i).trim():h }
+function shareText(d,L){
+  const S=SHARE[L], E=L==='en', lines=[S.app, E?d.head_en:String(d.head_mk||'').split(' · ')[0]];
+  const names=(d.items||[]).map(it=>E?it.en:it.mk).filter(Boolean).slice(0,3);
+  if(names.length) lines.push(S.comm+': '+names.join('; '));
+  const refs=[]; (d.readings||[]).forEach(r=>{const x=shareRef(E?r.h_en:r.h_mk); if(x&&!refs.includes(x)) refs.push(x)});
+  if(refs.length){ const shown=refs.slice(0,8); lines.push(S.rd+': '+shown.join('; ')+(refs.length>shown.length?' ('+S.more(refs.length-shown.length)+')':'')) }
+  return lines.join('\n');
+}
+function shareBlock(){
+  const ls=shareLangs(), lab=ls.map(L=>`<span>${esc(SHARE[L].btn)}</span>`).join('<span class="sbsep" aria-hidden="true">·</span>');
+  return `<div class="sharewrap"><button type="button" class="sharebtn" id="shareDay">${SHARE_ICON}${lab}</button></div>`;
+}
+function shareToast(msg){
+  let t=$('#shareToast'); if(!t){ t=document.createElement('div'); t.id='shareToast'; t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); document.body.appendChild(t) }
+  t.textContent=msg; t.classList.add('show'); clearTimeout(shareToast.t); shareToast.t=setTimeout(()=>t.classList.remove('show'),2200);
+}
+function shareCopy(s){
+  if(navigator.clipboard&&navigator.clipboard.writeText) return navigator.clipboard.writeText(s).catch(()=>shareCopyOld(s));
+  return shareCopyOld(s);
+}
+function shareCopyOld(s){
+  return new Promise((res,rej)=>{ const ta=document.createElement('textarea'); ta.value=s; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); let ok=false; try{ok=document.execCommand('copy')}catch(e){} ta.remove(); ok?res():rej(new Error('copy')) });
+}
+async function doShare(){
+  const iso=cur, d=(shareDay&&shareDay.date===iso)?shareDay:null; if(!d) return;
+  const ls=shareLangs(), url=shareUrl(iso), text=ls.map(L=>shareText(d,L)).join('\n\n');
+  const title=ls.map(L=>SHARE[L].app+' – '+(L==='en'?d.head_en:String(d.head_mk||'').split(' · ')[0])).join(' · ');
+  if(navigator.share){
+    try{ await navigator.share({title,text,url}); return }
+    catch(e){ if(e&&e.name==='AbortError') return }
+  }
+  try{ await shareCopy(text+'\n'+url); shareToast(ls.map(L=>SHARE[L].copied).join(' · ')) }
+  catch(e){ shareToast(ls.map(L=>SHARE[L].fail).join(' · ')) }
+}
+function mountShare(m,d){
+  shareDay=d; m.insertAdjacentHTML('beforeend',shareBlock());
+  const b=m.querySelector('#shareDay'); if(b) b.addEventListener('click',doShare);
+}
+function shareQueryDate(){ try{ const q=new URLSearchParams(location.search).get('d'); return valid(q)?q:'' }catch(e){ return '' } }
+
 /* ---------- wiring ---------- */
 function init(){
   TTS.init(); applySettings();
@@ -891,7 +942,7 @@ function init(){
     if(!h) showMonth(miOf(cur),{noHash:true}) });
   $('#foot').innerHTML='<p class="copy">Copyright © 2026–2027 ZB</p><p>Sources: mpc.org.mk (2026 calendar; saints’ lives from the Prolog on mpc.org.mk, with a direct English translation made for this app) · m-p-c.org (Macedonian Bible) · official MPC calendar app “Православен календар” (Monastery Eleusa, Veljusa) for weekday readings · MOCDANZ Calendar 2027 (Macedonian Orthodox Diocese of Australia and New Zealand) for the 2027 dates, saints and Sunday readings · day icons from Wikimedia Commons (public domain / free licences, credited under each icon). Works offline. No tracking.</p>';
   // On launch the app opens on the current month; deep links (#YYYY-MM-DD, #YYYY-MM, #prayers, #bible, #biblija) still work.
-  const h=location.hash.slice(1); cur=todayInRange(); updateNav();
+  let h=location.hash.slice(1); if(!valid(h)&&!h){ const q=shareQueryDate(); if(q) h=q } cur=todayInRange(); updateNav();
   if(valid(h)) show(h); else { showMonth(vmonth(h)||miOf(cur)); if(h==='prayers') openPrayers(false); else if(h==='bible'||h==='biblija') openBible(h,false) }
   loadIndex().catch(()=>{});
   if('serviceWorker' in navigator){
