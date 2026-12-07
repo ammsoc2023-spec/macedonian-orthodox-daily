@@ -1,10 +1,11 @@
-/* MPC Church Calendar 2026 – offline PWA. No tracking. Bible tabs load orthodoxbibleonline.com and biblija.mk in iframes when opened (needs internet; text is not copied or cached). */
+/* MPC Church Calendar 2026–2027 – offline PWA. No tracking. Bible tabs load orthodoxbibleonline.com and biblija.mk in iframes when opened (needs internet; text is not copied or cached). */
 'use strict';
 (function(){
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const LS={get(k,d){try{const v=localStorage.getItem('mpc.'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
           set(k,v){try{localStorage.setItem('mpc.'+k,JSON.stringify(v))}catch(e){}}};
-const FIRST='2026-01-01', LAST='2026-12-31';
+const FIRST='2026-01-01', LAST='2027-12-31', Y0=2026, NMI=24;
+const miOf=iso=>(+iso.slice(0,4)-Y0)*12+(+iso.slice(5,7)), miY=mi=>Y0+Math.floor((mi-1)/12), miM=mi=>((mi-1)%12)+1;
 const MON_EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MON_MK=['јануари','февруари','март','април','мај','јуни','јули','август','септември','октомври','ноември','декември'];
 const WD_EN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], WD_MK=['Пон','Вто','Сре','Чет','Пет','Саб','Нед'];
@@ -14,8 +15,8 @@ const T={
      close:'Close',goto:'Go to date',settings:'Settings',font:'Text size',theme:'Appearance',sections:'Sections',openall:'Open all',closeall:'Close all',
      results:n=>n+' day(s) found',nores:'No saints found.',type2:'Type at least 2 letters.',
      legend:'Red = red-letter day · ★ = Great Feast · purple underline = fast day (marked “Пост”) · small number = old-style day',
-     outside:d=>'Today ('+d+') is outside 2026 – showing the nearest day in this calendar.',
-     offline:'Offline ready: all 365 days are stored on this device.',offlineNo:'Offline storage not available in this browser.',
+     outside:d=>'Today ('+d+') is outside 2026–2027 – showing the nearest day in this calendar.',
+     offline:'Offline ready: all 730 days (2026–2027) are stored on this device.',offlineNo:'Offline storage not available in this browser.',
      listen:'Read aloud',scopeAll:'Whole day',scopeSaints:'Saints only',scopeRead:'Readings only',scopeCom:'Commentary only',
      lEn:'English',lMk:'Macedonian',lBoth:'English, then Macedonian',voice:'Voice',reading:'Reading',paused:'Paused',done:'Finished',
      prayers:'Prayers',back:'Calendar',tapday:'Tap a day to open it.',feasts:'Feasts and red-letter days this month',mlegend:'Red = Sunday / red-letter day · ★ = Great Feast · purple underline = fast day · small number = old-style date · gold ring = today',pAll:'All prayers',pSec:{morning:'Morning prayers',table:'Prayers at table',day:'Prayers during the day',evening:'Evening prayers'},noprayers:'Could not load the prayers.',bible:'Bible',biblija:'Biblija',bibleOpen:'Open in browser',bibleOff:'The Bible needs an internet connection. You can still use the calendar and prayers offline.',bibleFail:'This page could not be shown here. You can open it in your browser.'},
@@ -24,8 +25,8 @@ const T={
      close:'Затвори',goto:'Оди на датум',settings:'Поставки',font:'Големина на текст',theme:'Изглед',sections:'Делови',openall:'Отвори ги сите',closeall:'Затвори ги сите',
      results:n=>'Пронајдени денови: '+n,nores:'Нема пронајдени светители.',type2:'Внесете најмалку 2 букви.',
      legend:'Црвено = црвен ден · ★ = Голем празник · виолетова линија = пост („Пост“) · мал број = датум по стар стил',
-     outside:d=>'Денешниот датум ('+d+') е надвор од 2026 – прикажан е најблискиот ден.',
-     offline:'Подготвено за офлајн: сите 365 дена се зачувани на уредот.',offlineNo:'Офлајн зачувување не е достапно во овој прелистувач.',
+     outside:d=>'Денешниот датум ('+d+') е надвор од 2026–2027 – прикажан е најблискиот ден.',
+     offline:'Подготвено за офлајн: сите 730 дена (2026–2027) се зачувани на уредот.',offlineNo:'Офлајн зачувување не е достапно во овој прелистувач.',
      listen:'Читај гласно',scopeAll:'Цел ден',scopeSaints:'Само светители',scopeRead:'Само читања',scopeCom:'Само толкување',
      lEn:'Англиски',lMk:'Македонски',lBoth:'Англиски, па македонски',voice:'Глас',reading:'Се чита',paused:'Паузирано',done:'Готово',
      prayers:'Молитви',back:'Календар',tapday:'Допрете на ден за да го отворите.',feasts:'Празници и црвени денови во овој месец',mlegend:'Црвено = недела / црвен ден · ★ = Голем празник · виолетова линија = пост · мал број = датум по стар стил · златна рамка = денес',pAll:'Сите молитви',pSec:{morning:'Утрински молитви',table:'Молитви при трпеза',day:'Молитви преку денот',evening:'Вечерни молитви'},noprayers:'Молитвите не можат да се вчитаат.',bible:'Библија',biblija:'Библија',bibleOpen:'Отвори во прелистувач',bibleOff:'За Библијата е потребна интернет-врска. Календарот и молитвите и понатаму работат офлајн.',bibleFail:'Страницата не може да се прикаже овде. Можете да ја отворите во прелистувачот.'}};
@@ -38,7 +39,7 @@ const BIBLES={
   bible:{url:'https://www.orthodoxbibleonline.com/',hash:'#bible',titleEn:'Bible',titleMk:'Библија',titleBoth:'Bible · Библија',frameTitle:'Orthodox Bible Online'},
   biblija:{url:'https://biblija.mk/biblija/',hash:'#biblija',titleEn:'Biblija',titleMk:'Библија',titleBoth:'Biblija · Библија',frameTitle:'Biblija'}
 };
-const vmonth=h=>/^2026-(0[1-9]|1[0-2])$/.test(h)?+h.slice(5,7):0;
+const vmonth=h=>/^(2026|2027)-(0[1-9]|1[0-2])$/.test(h)?miOf(h+'-01'):0;
 const monthName=(m,mk)=>mk?MON_MK[m-1].replace(/^./,c=>c.toUpperCase()):MON_EN[m-1];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -51,11 +52,11 @@ function sydneyToday(){
 function clamp(d){return d<FIRST?FIRST:d>LAST?LAST:d}
 function addDays(iso,n){const t=new Date(iso+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)}
 function todayInRange(){const t=sydneyToday();notice=(t<FIRST||t>LAST)?ui().outside(t):'';return clamp(t)}
-const valid=d=>/^2026-\d\d-\d\d$/.test(d)&&d>=FIRST&&d<=LAST&&!isNaN(new Date(d+'T00:00:00Z'));
+const valid=d=>/^(2026|2027)-\d\d-\d\d$/.test(d)&&d>=FIRST&&d<=LAST&&!isNaN(new Date(d+'T00:00:00Z'));
 
 /* ---------- data ---------- */
 function loadMonth(m){
-  if(!months[m]) months[m]=fetch('data/2026-'+String(m).padStart(2,'0')+'.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+  if(!months[m]) months[m]=fetch('data/'+miY(m)+'-'+String(miM(m)).padStart(2,'0')+'.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
     .then(j=>{const map={};j.days.forEach(d=>map[d.date]=d);j.map=map;return j}).catch(e=>{delete months[m];throw e});
   return months[m];
 }
@@ -71,7 +72,7 @@ function iconBlock(ic,iso){
     `<span class="ic-src">Source / Извор: <a href="${esc(I.src)}" target="_blank" rel="noopener">Wikimedia Commons</a> · ${esc(I.author)}${I.date?', '+esc(I.date):''} · ${lic}</span></figcaption></figure>`;
 }
 function loadIndex(){ if(!index) index=fetch('data/index.json').then(r=>r.json()); return index }
-async function getDay(iso){const j=await loadMonth(+iso.slice(5,7));return {day:j.map[iso],month:j}}
+async function getDay(iso){const j=await loadMonth(miOf(iso));return {day:j.map[iso],month:j}}
 
 /* ---------- settings ---------- */
 const FS=[14,15,16,17,18,19,20,22,24,26,28];
@@ -122,7 +123,7 @@ function section(L,d,month){
   d.readings.forEach((r,i)=>{
     rb+=`<div class="reading"><h3${k('r'+i+'h')}>${esc(E?r.h_en:r.h_mk)}</h3>`;
     rb+=`<p class="text"${k('r'+i+'t')}>${esc(E?r.en:r.mk)}</p>`;
-    rb+=det('commentary',u.commentary,`<p class="text"${k('r'+i+'c')}>${esc(E?r.com_en:r.com_mk)}</p>`);
+    rb+=det('commentary',u.commentary,`<p class="text com"${k('r'+i+'c')}>${esc(E?r.com_en:r.com_mk)}</p>`+((E?r.take_en:r.take_mk)?`<h4 class="takeh">${esc(E?'What this means for me today':'Што значи ова за мене денес')}</h4><p class="text take"${k('r'+i+'y')}><strong>${esc(E?r.take_en:r.take_mk)}</strong></p>`:''));
     rb+='</div>';
   });
   h+=det('readings',u.readings+(d.readings.length?` <span class="small">(${d.readings.length})</span>`:''),rb);
@@ -165,15 +166,15 @@ async function show(iso,opts){
     a.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goLife(a)}})});
   TTS.refreshDay();
   if(!opts||!opts.keepScroll) window.scrollTo(0,0);
-  const mo=+iso.slice(5,7); [mo-1,mo+1].filter(x=>x>=1&&x<=12).forEach(x=>loadMonth(x).catch(()=>{}));
+  const mo=miOf(iso); [mo-1,mo+1].filter(x=>x>=1&&x<=NMI).forEach(x=>loadMonth(x).catch(()=>{}));
 }
 function updateNav(){
-  const d=new Date(cur+'T00:00:00Z'), M=d.getUTCMonth(), D=d.getUTCDate(), wd=(d.getUTCDay()+6)%7;
-  $('#navDate').textContent=lang==='mk'?`${WD_MK[wd]}, ${D} ${MON_MK[M]} 2026`:`${WD_EN[wd]}, ${D} ${MON_EN[M]} 2026`;
-  const o=new Date(Date.UTC(2026,M,D-13)); const oy=o.getUTCFullYear()!==2026?' '+o.getUTCFullYear():'';
+  const d=new Date(cur+'T00:00:00Z'), Y=d.getUTCFullYear(), M=d.getUTCMonth(), D=d.getUTCDate(), wd=(d.getUTCDay()+6)%7;
+  $('#navDate').textContent=lang==='mk'?`${WD_MK[wd]}, ${D} ${MON_MK[M]} ${Y}`:`${WD_EN[wd]}, ${D} ${MON_EN[M]} ${Y}`;
+  const o=new Date(Date.UTC(Y,M,D-13)); const oy=o.getUTCFullYear()!==Y?' '+o.getUTCFullYear():'';
   $('#navOld').textContent=lang==='mk'?`по стар стил: ${o.getUTCDate()} ${MON_MK[o.getUTCMonth()]}${oy}`:`Old style: ${o.getUTCDate()} ${MON_EN[o.getUTCMonth()]}${oy}`;
   $('#btnPrev').disabled=cur<=FIRST; $('#btnNext').disabled=cur>=LAST;
-  $('#btnMonthLbl').textContent=monthName(M+1,lang==='mk')+' 2026';
+  $('#btnMonthLbl').textContent=monthName(M+1,lang==='mk')+' '+Y;
   $('#btnToday').classList.toggle('on',cur===clamp(sydneyToday()));
 }
 const step=n=>{const t=addDays(cur,n); if(t>=FIRST&&t<=LAST) show(t)};
@@ -315,36 +316,36 @@ const shortName=(n,mk)=>{let t=String(n||'').replace(/\s*[–(\[].*$/,'');
   for(let i=0;i<6;i++){const u=t.replace(re,'');if(u===t)break;t=u}
   return t.charAt(0).toUpperCase()+t.slice(1)};
 function showMonth(m,opts){
-  opts=opts||{}; m=Math.min(12,Math.max(1,m||1));
+  opts=opts||{}; m=Math.min(NMI,Math.max(1,m||1));
   if(prayersOpen) closePrayers();
   if(bibleOpen) closeBible();
   const was=view; view='month'; mvM=m; dayPushed=false;
   document.body.classList.add('mv'); $('#day').hidden=true; $('#month').hidden=false; $('.mvnav').hidden=false;
-  const h='#2026-'+String(m).padStart(2,'0');
+  const h='#'+miY(m)+'-'+String(miM(m)).padStart(2,'0');
   if(!opts.noHash&&location.hash!==h) history.replaceState(null,'',h);
   $('#btnToday').classList.remove('on');
   if(was!=='month'||!opts.keepScroll) window.scrollTo(0,0);
   return renderMonth();
 }
 async function renderMonth(){
-  const m=mvM, mk=lang==='mk', u=ui(), today=sydneyToday();
-  $('#mvTitle').textContent=monthName(m,mk)+' 2026';
-  $('#mvPrev').disabled=m<=1; $('#mvNext').disabled=m>=12;
+  const mi=mvM, y=miY(mi), m=miM(mi), mk=lang==='mk', u=ui(), today=sydneyToday();
+  $('#mvTitle').textContent=monthName(m,mk)+' '+y;
+  $('#mvPrev').disabled=mi<=1; $('#mvNext').disabled=mi>=NMI;
   let idx, mj=null;
-  try{[idx,mj]=await Promise.all([loadIndex(),loadMonth(m).catch(()=>null)])}catch(e){$('#month').innerHTML='<p class="loading">Could not load data. '+esc(e.message)+'</p>';return}
-  if(view!=='month'||mvM!==m) return;
+  try{[idx,mj]=await Promise.all([loadIndex(),loadMonth(mi).catch(()=>null)])}catch(e){$('#month').innerHTML='<p class="loading">Could not load data. '+esc(e.message)+'</p>';return}
+  if(view!=='month'||mvM!==mi) return;
   $('#mvSub').textContent=mj?(mk?(mj.sub_mk||''):(mj.sub_en||'')):'';
   const byD={}; idx.forEach(e=>byD[e.d]=e);
-  const first=new Date(Date.UTC(2026,m-1,1)), lead=(first.getUTCDay()+6)%7, n=new Date(Date.UTC(2026,m,0)).getUTCDate();
+  const first=new Date(Date.UTC(y,m-1,1)), lead=(first.getUTCDay()+6)%7, n=new Date(Date.UTC(y,m,0)).getUTCDate();
   let g=(mk?WD_MK:WD_EN).map((w,i)=>`<div class="wd${i===6?' sun':''}">${w}</div>`).join('');
   for(let i=0;i<lead;i++) g+='<div class="blank"></div>';
   const feasts=[];
   for(let dd=1;dd<=n;dd++){
-    const iso=`2026-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`, e=byD[iso]||{n:[]}, wd=(lead+dd-1)%7;
+    const iso=`${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`, e=byD[iso]||{n:[]}, wd=(lead+dd-1)%7;
     const main=e.n.find(x=>x[2]===1)||e.n[0], nm=main?shortName(mk?main[1]:main[0],mk):'';
     if(e.g||(e.r&&wd!==6&&main&&main[2]===1)) feasts.push([iso,dd,e,main]);
     const cls=['day',e.r||wd===6?'r':'',e.g?'g':'',e.f?'f':'',wd===6?'sun':'',iso===today?'t':'',iso===cur&&iso!==today?'sel':''].filter(Boolean).join(' ');
-    const lab=`${dd} ${mk?MON_MK[m-1]:MON_EN[m-1]} 2026${main?' – '+(mk?main[1]:main[0]):''}`;
+    const lab=`${dd} ${mk?MON_MK[m-1]:MON_EN[m-1]} ${y}${main?' – '+(mk?main[1]:main[0]):''}`;
     g+=`<button type="button" class="${cls}" data-d="${iso}" aria-label="${esc(lab)}"${iso===today?' aria-current="date"':''}><span class="dn">${dd}</span><span class="o">${esc((e.o||'').split(' ')[0])}</span><span class="nm">${esc(nm)}</span></button>`;
   }
   let h=notice?`<p class="note">${esc(notice)}</p>`:'';
@@ -357,12 +358,12 @@ async function renderMonth(){
   }
   h+=`<div class="mfoot"><label><span>${esc(u.goto)}</span> <input type="date" id="mvPick" min="${FIRST}" max="${LAST}" value="${cur}"></label></div>`;
   h+=`<p class="legend">${esc(u.mlegend)}</p>`;
-  const box=$('#month'); box.innerHTML=h; box.dataset.month=m;
+  const box=$('#month'); box.innerHTML=h; box.dataset.month=mi;
   $('#mvPick').onchange=e=>{if(valid(e.target.value)) openDay(e.target.value)};
 }
 function openDay(iso){ iso=clamp(iso); if(view==='month'){ history.pushState(null,'','#'+iso); dayPushed=true } show(iso) }
-function stepMonth(n){ const t=mvM+n; if(t>=1&&t<=12) showMonth(t,{keepScroll:false}) }
-function backToMonth(){ const m=+cur.slice(5,7); if(dayPushed){ history.back(); return } showMonth(m) }
+function stepMonth(n){ const t=mvM+n; if(t>=1&&t<=NMI) showMonth(t,{keepScroll:false}) }
+function backToMonth(){ const m=miOf(cur); if(dayPushed){ history.back(); return } showMonth(m) }
 function openPanel(id){$$('.panel').forEach(p=>p.hidden=true);$(id).hidden=false}
 function closePanels(){$$('.panel').forEach(p=>p.hidden=true)}
 
@@ -379,7 +380,7 @@ async function doSearch(){
   if(!res.length){out.innerHTML=`<div class="cnt">${u.nores}</div>`;return}
   out.innerHTML=`<div class="cnt">${u.results(res.length)}</div>`+res.slice(0,300).map(([e,hits])=>{
     const d=new Date(e.d+'T00:00:00Z'), lab=lang==='mk'?`${d.getUTCDate()} ${MON_MK[d.getUTCMonth()]}`:`${d.getUTCDate()} ${MON_EN[d.getUTCMonth()]}`;
-    return `<button type="button" class="res" data-d="${e.d}"><div class="d">${lab} 2026 · ${lang==='mk'?'стар стил':'old style'} ${esc(e.o)}${e.g?' ★':''}</div>`+
+    return `<button type="button" class="res" data-d="${e.d}"><div class="d">${lab} ${d.getUTCFullYear()} · ${lang==='mk'?'стар стил':'old style'} ${esc(e.o)}${e.g?' ★':''}</div>`+
       hits.map(n=>{const c=n[2]===1?'redb':n[2]===2?'blue':'';return `<div class="${c}">${esc(lang==='mk'?n[1]:n[0])} <span class="small">· ${esc(lang==='mk'?n[0]:n[1])}</span></div>`}).join('')+'</button>';
   }).join('');
 }
@@ -654,11 +655,11 @@ const TTS=(function(){
     if(sc==='all'){
       head(); saints();
       d.readings.forEach((r,i)=>{ add('r'+i+'h',heading(E?r.h_en:r.h_mk,E)); add('r'+i+'t',E?r.en:r.mk);
-        add('r'+i+'c',u.commentary+'. '+(E?r.com_en:r.com_mk)); });
+        add('r'+i+'c',u.commentary+'. '+(E?r.com_en:r.com_mk)); if(E?r.take_en:r.take_mk) add('r'+i+'y',(E?'What this means for me today. ':'Што значи ова за мене денес. ')+(E?r.take_en:r.take_mk)); });
       lives();
     } else if(sc==='saints'){ head(); saints(); lives() }
     else if(sc==='readings'){ head(); if(!d.readings.length) add('hd',u.noread); d.readings.forEach((r,i)=>{ add('r'+i+'h',heading(E?r.h_en:r.h_mk,E)); add('r'+i+'t',E?r.en:r.mk)}) }
-    else if(sc==='commentary'){ head(); if(!d.readings.length) add('hd',u.noread); d.readings.forEach((r,i)=>{ add('r'+i+'h',heading(E?r.h_en:r.h_mk,E)); add('r'+i+'c',u.commentary+'. '+(E?r.com_en:r.com_mk))}) }
+    else if(sc==='commentary'){ head(); if(!d.readings.length) add('hd',u.noread); d.readings.forEach((r,i)=>{ add('r'+i+'h',heading(E?r.h_en:r.h_mk,E)); add('r'+i+'c',u.commentary+'. '+(E?r.com_en:r.com_mk)); if(E?r.take_en:r.take_mk) add('r'+i+'y',(E?'What this means for me today. ':'Што значи ова за мене денес. ')+(E?r.take_en:r.take_mk))}) }
     return q;
   }
   function buildPrayers(d,sc,L){
@@ -885,13 +886,13 @@ function init(){
     if(h==='bible'||h==='biblija'){ if(prayersOpen) closePrayers(); openBible(h,false); return }
     if(h==='prayers'){ if(bibleOpen) closeBible(); if(!prayersOpen) openPrayers(false); return }
     const mm=vmonth(h);
-    if(mm){ const t=view==='day'?+cur.slice(5,7):mm; if(bibleOpen||prayersOpen||view!=='month'||mvM!==t) showMonth(t,{noHash:t===mm}); return }
+    if(mm){ const t=view==='day'?miOf(cur):mm; if(bibleOpen||prayersOpen||view!=='month'||mvM!==t) showMonth(t,{noHash:t===mm}); return }
     if(valid(h)){ if(view!=='day'||prayersOpen||bibleOpen||h!==cur) show(h); return }
-    if(!h) showMonth(+cur.slice(5,7),{noHash:true}) });
-  $('#foot').innerHTML='<p class="copy">Copyright © 2026 ZB</p><p>Sources: mpc.org.mk (calendar; saints’ lives from the Prolog on mpc.org.mk, with a direct English translation made for this app) · m-p-c.org (Macedonian Bible) · official MPC calendar app “Православен календар” (Monastery Eleusa, Veljusa) for weekday readings · day icons from Wikimedia Commons (public domain / free licences, credited under each icon). Works offline. No tracking.</p>';
+    if(!h) showMonth(miOf(cur),{noHash:true}) });
+  $('#foot').innerHTML='<p class="copy">Copyright © 2026–2027 ZB</p><p>Sources: mpc.org.mk (2026 calendar; saints’ lives from the Prolog on mpc.org.mk, with a direct English translation made for this app) · m-p-c.org (Macedonian Bible) · official MPC calendar app “Православен календар” (Monastery Eleusa, Veljusa) for weekday readings · MOCDANZ Calendar 2027 (Macedonian Orthodox Diocese of Australia and New Zealand) for the 2027 dates, saints and Sunday readings · day icons from Wikimedia Commons (public domain / free licences, credited under each icon). Works offline. No tracking.</p>';
   // On launch the app opens on the current month; deep links (#YYYY-MM-DD, #YYYY-MM, #prayers, #bible, #biblija) still work.
   const h=location.hash.slice(1); cur=todayInRange(); updateNav();
-  if(valid(h)) show(h); else { showMonth(vmonth(h)||+cur.slice(5,7)); if(h==='prayers') openPrayers(false); else if(h==='bible'||h==='biblija') openBible(h,false) }
+  if(valid(h)) show(h); else { showMonth(vmonth(h)||miOf(cur)); if(h==='prayers') openPrayers(false); else if(h==='bible'||h==='biblija') openBible(h,false) }
   loadIndex().catch(()=>{});
   if('serviceWorker' in navigator){
     Updater.register(()=>{window.MPC_SW='ready';navigator.serviceWorker.ready.then(reg=>{if(reg.active)reg.active.postMessage('warm-icons')}).catch(()=>{});$('#swStatus').textContent=ui().offline},e=>{e=e||{message:'unsupported'};window.MPC_SW='error: '+e.message;$('#swStatus').textContent=ui().offlineNo});

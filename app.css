@@ -232,3 +232,8 @@ a.golife{color:inherit;text-decoration:underline;text-decoration-style:dotted;te
 a.golife:hover,a.golife:focus-visible{text-decoration-style:solid;outline:none}
 .saint[id]{scroll-margin-top:calc(var(--hdrh,120px) + 12px);transition:background-color .6s;border-radius:6px}
 .saint.flash{background-color:rgba(200,160,60,.18)}
+
+/* teen commentary (7 Dec 2026): paragraphs + takeaway heading */
+.text.com{white-space:pre-line}
+.takeh{font-family:var(--sans,inherit);font-size:.85em;font-weight:600;font-style:italic;color:var(--red);margin:.9em 0 .2em}
+.text.take{margin-top:0}

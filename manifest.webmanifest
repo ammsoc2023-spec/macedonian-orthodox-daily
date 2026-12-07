@@ -1,7 +1,7 @@
 {
   "name": "Macedonian Orthodox Daily - Developed by ZB",
   "short_name": "MK Orthodox Daily",
-  "description": "Macedonian Orthodox Church calendar 2026 – saints, feasts, fasting and daily readings, English and Macedonian.",
+  "description": "Macedonian Orthodox Church calendar 2026–2027 – saints, feasts, fasting and daily readings, English and Macedonian.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
