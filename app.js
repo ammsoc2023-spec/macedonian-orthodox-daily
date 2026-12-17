@@ -844,8 +844,8 @@ window.MPC_UPD=Updater;
 /* ---------- share this day (button at the bottom of each day) ---------- */
 let shareDay=null;
 const SHARE={
-  en:{app:'Macedonian Orthodox Daily',btn:'Share this day',comm:'Commemorations',rd:'Readings',more:n=>`and ${n} more`,copied:'Link copied',fail:'Could not copy the link'},
-  mk:{app:'Macedonian Orthodox Daily',btn:'Сподели го денот',comm:'Се празнува',rd:'Читања',more:n=>`и уште ${n}`,copied:'Врската е копирана',fail:'Врската не можеше да се копира'}
+  en:{app:'Macedonian Orthodox Daily',btn:'Share this day',comm:'Commemorations',rd:'Readings',more:n=>`and ${n} more`,copied:'Day copied',fail:'Could not copy the day'},
+  mk:{app:'Macedonian Orthodox Daily',btn:'Сподели го денот',comm:'Се празнува',rd:'Читања',more:n=>`и уште ${n}`,copied:'Денот е копиран',fail:'Денот не можеше да се копира'}
 };
 const SHARE_ICON='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const shareLangs=()=>lang==='both'?['en','mk']:lang==='mk'?['mk']:['en'];
@@ -875,15 +875,37 @@ function shareCopyOld(s){
   return new Promise((res,rej)=>{ const ta=document.createElement('textarea'); ta.value=s; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;top:0;left:0;opacity:0';
     document.body.appendChild(ta); ta.select(); let ok=false; try{ok=document.execCommand('copy')}catch(e){} ta.remove(); ok?res():rej(new Error('copy')) });
 }
+/* Full readable text of the day page (clone of #day: collapsed sections opened, buttons/share controls/icon source line removed, formatted as plain text). */
+function sharePageText(){
+  const src=$('#day'); if(!src) return '';
+  const c=src.cloneNode(true);
+  c.querySelectorAll('details').forEach(x=>{ x.open=true });
+  c.querySelectorAll('button, svg, .sharetoprow, .sharewrap, script, style, .ic-src, [hidden]').forEach(x=>x.remove());
+  const pre=(el,t)=>el.insertBefore(document.createTextNode(t),el.firstChild);
+  c.querySelectorAll('.vn').forEach(x=>{ x.textContent='('+x.textContent.trim()+') ' });
+  c.querySelectorAll('li').forEach(x=>pre(x,'• '));
+  c.querySelectorAll('summary').forEach(x=>{ x.textContent=x.textContent.replace(/\s+/g,' ').trim() });
+  c.querySelectorAll('.rankline').forEach(x=>{ const t=[...x.querySelectorAll('.chip')].map(y=>y.textContent.replace(/\s+/g,' ').trim()).filter(Boolean).join(' · '); if(t) x.textContent=t });
+  c.querySelectorAll('.refdr').forEach(x=>{ x.textContent='('+x.textContent.trim()+')' });
+  c.style.cssText='position:absolute;left:-10000px;top:0;width:'+Math.max(320,src.clientWidth)+'px';
+  document.body.appendChild(c);
+  let t=c.innerText||''; c.remove();
+  const SEP='\n━━━━━━━━━━\n';
+  t=t.replace(/\u00a0/g,' ').split('\n').map(s=>s.replace(/[ \t]+$/,'').replace(/^[ \t]+(?!•)/,'')).join('\n');
+  t=t.replace(/\n(?:Превод на македонски \/ Macedonian translation|الترجمة العربية|النص العربي)\n/g,'\n'+SEP+'\n');
+  t=t.replace(/https?:\/\/\S+/g,'');
+  return t.replace(/\n{3,}/g,'\n\n').trim();
+}
 async function doShare(){
   const iso=cur, d=(shareDay&&shareDay.date===iso)?shareDay:null; if(!d) return;
-  const ls=shareLangs(), url=shareUrl(iso), text=ls.map(L=>shareText(d,L)).join('\n\n');
+  const ls=shareLangs(), body=sharePageText(); if(!body) return;
+  const text=[...new Set(ls.map(L=>SHARE[L].app))].join(' · ')+'\n\n'+body;
   const title=ls.map(L=>SHARE[L].app+' – '+(L==='en'?d.head_en:String(d.head_mk||'').split(' · ')[0])).join(' · ');
   if(navigator.share){
-    try{ await navigator.share({title,text,url}); return }
+    try{ await navigator.share({title,text}); return }
     catch(e){ if(e&&e.name==='AbortError') return }
   }
-  try{ await shareCopy(text+'\n'+url); shareToast(ls.map(L=>SHARE[L].copied).join(' · ')) }
+  try{ await shareCopy(text); shareToast(ls.map(L=>SHARE[L].copied).join(' · ')) }
   catch(e){ shareToast(ls.map(L=>SHARE[L].fail).join(' · ')) }
 }
 function shareTopBlock(){
