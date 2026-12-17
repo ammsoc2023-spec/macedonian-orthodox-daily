@@ -131,6 +131,8 @@ body.pv .datenav,body.pv #foot{display:none}
 .bar .pill{white-space:nowrap;flex-shrink:0}
 .bar .seg,.bar .icon{flex-shrink:0}
 .biblePair{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:0}
+/* Narrow windows / split screen / zoomed browser (431px up to 680px): compact top-row buttons so Bible + Biblija (MK: Библија + Библија) stay on screen */
+@media (min-width:431px) and (max-width:680px){.bar{gap:2px;padding:8px 2px 4px}.bar .pill{padding:3px 4px;font-size:12px}.bar .seg button{padding:3px 3px;font-size:11px}.bar .icon{padding:2px 1px;font-size:16px}.biblePair{gap:2px}.biblePair .pill{padding:3px 4px;font-size:12px}}
 @media (max-width:430px){.bar{gap:2px;padding:8px 2px 4px}.bar .pill{padding:3px 4px;font-size:12px}.bar .seg button{padding:3px 3px;font-size:11px}.bar .icon{padding:2px 1px;font-size:16px}.biblePair{gap:2px}.biblePair .pill{padding:3px 4px;font-size:12px}}
 @media (max-width:360px){.bar{gap:2px;padding:8px 1px 4px}.bar .pill{padding:3px 3px;font-size:12px}.bar .seg button{padding:3px 2px;font-size:11px}.bar .icon{padding:2px 1px;font-size:16px}.biblePair{gap:1px}.biblePair .pill{padding:3px 3px;font-size:11px}}
 details.psec>summary{font-family:var(--serif);font-size:1.08em}
