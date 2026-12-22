@@ -99,8 +99,10 @@
     <button type="button" class="tb main" id="ttsPlay" aria-label="Play">▶</button>
     <button type="button" class="tb" id="ttsStop" aria-label="Stop">■</button>
     <span id="ttsNow"></span>
+    <button type="button" class="tb" id="ttsMin" aria-expanded="true" aria-controls="ttsSettings" aria-label="Hide settings" title="Hide settings"><span class="ch" aria-hidden="true">▾</span><span class="tl">Hide</span></button>
     <button type="button" class="tb" id="ttsClose" aria-label="Close read-aloud">✕</button>
   </div>
+  <div id="ttsSettings">
   <div class="tr">
     <select id="ttsScope" aria-label="What to read"></select>
     <select id="ttsLang" aria-label="Reading language"></select>
@@ -110,6 +112,7 @@
   <div class="tr" id="rowVMk"><span class="small">МК</span><span class="grow"><select id="ttsVoiceMk" aria-label="Macedonian voice"></select></span><button type="button" class="tb" id="ttsPrevMk" aria-label="Preview Macedonian voice" title="Preview">🔈&#xFE0E;</button></div>
   <div id="ttsNote"></div>
   <div id="ttsTip" hidden></div>
+  </div>
 </div>
 <script src="app.js"></script>
 </body>

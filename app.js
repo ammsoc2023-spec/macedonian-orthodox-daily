@@ -719,6 +719,7 @@ const TTS=(function(){
     let s=''; if(st.playing){ let lab; if(st.date==='prayers') lab=u.prayers; else { const d=new Date(st.date+'T00:00:00Z'); lab=`${d.getUTCDate()} ${(lang==='mk'?MON_MK:MON_EN)[d.getUTCMonth()]}` } s=(st.paused?u.paused:u.reading)+` · ${lab} · ${Math.min(st.i+1,st.q.length)}/${st.q.length}` }
     $('#ttsNow').textContent=s; $$('.speak').forEach(b=>b.classList.toggle('on',st.playing&&st.date===ctx()));
     $('#ttsNote').textContent=note(); $('#ttsTip').textContent=tip(); $('#ttsTip').hidden=!$('#ttsTip').textContent;
+    minLabels();
     if(!$('#ttsBar').hidden) document.body.style.paddingBottom=$('#ttsBar').offsetHeight+'px';
   }
   // Wake lock is asked for synchronously inside the tap, before any await (keeps the user gesture for the iOS video fallback).
@@ -766,11 +767,23 @@ const TTS=(function(){
     const L=effLang(); $('#ttsLang').innerHTML=[['en','EN – '+u.lEn],['mk','МК – '+u.lMk],['both','EN+МК – '+u.lBoth]].map(([v,t])=>`<option value="${v}"${v===L?' selected':''}>${t}</option>`).join('');
     $('#ttsRate').value=String(rate); fillVoices();
   }
+  // Collapsible read-aloud settings: the slim playback row always stays; the settings rows + tip can be hidden (remembered in LS 'ttsMin').
+  let ttsMin=LS.get('ttsMin',false)===true;
+  function minLabels(){
+    const b=$('#ttsMin'); if(!b) return; const mk=lang==='mk';
+    b.querySelector('.ch').textContent=ttsMin?'▴':'▾';
+    b.querySelector('.tl').textContent=ttsMin?(mk?'Поставки':'Settings'):(mk?'Сокриј':'Hide');
+    const a=ttsMin?(mk?'Прикажи ги поставките за читање':'Show read-aloud settings'):(mk?'Сокриј ги поставките за читање':'Hide read-aloud settings');
+    b.setAttribute('aria-label',a); b.title=a; b.setAttribute('aria-expanded',ttsMin?'false':'true');
+    $('#ttsSettings').hidden=ttsMin; $('#ttsBar').classList.toggle('min',ttsMin);
+  }
+  function setMin(v){ ttsMin=!!v; LS.set('ttsMin',ttsMin); minLabels(); if(!$('#ttsBar').hidden) document.body.style.paddingBottom=$('#ttsBar').offsetHeight+'px' }
   function init(){
     if(!ok) return;
     try{ S.addEventListener?S.addEventListener('voiceschanged',fillVoices):(S.onvoiceschanged=fillVoices) }catch(e){}
     $('#ttsPlay').onclick=()=>{ if(!st.playing) start(); else if(st.paused) resume(); else pause() };
     $('#ttsStop').onclick=()=>stop();
+    $('#ttsMin').onclick=()=>setMin(!ttsMin); minLabels();
     $('#ttsClose').onclick=()=>{ stop(); $('#ttsBar').hidden=true; document.body.style.paddingBottom='' };
     $('#ttsScope').onchange=e=>{ if(prayersOpen){ pscope=e.target.value; LS.set('tts.pscope',pscope) } else { scope=e.target.value; LS.set('tts.scope',scope) } if(st.playing) start() };
     $('#ttsLang').onchange=e=>{ tlang=e.target.value; LS.set('tts.lang',tlang); fillVoices(); if(st.playing) start() };
@@ -781,7 +794,7 @@ const TTS=(function(){
     labels();
   }
   function fromDay(){
-    $('#ttsBar').hidden=false; document.body.style.paddingBottom=$('#ttsBar').offsetHeight+'px'; fillVoices();
+    $('#ttsBar').hidden=false; minLabels(); document.body.style.paddingBottom=$('#ttsBar').offsetHeight+'px'; fillVoices();
     if(st.playing&&st.date===ctx()){ if(st.paused) resume(); return }
     start();
   }
