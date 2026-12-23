@@ -431,7 +431,11 @@ const TTS=(function(){
     window.addEventListener('pageshow',()=>{ if(want) acquire() });
     return {on,off,get held(){return !!((lock&&!lock.released)||(vid&&!vid.paused))},get wanted(){return want},get mode(){return wlUsable()?'wakelock':'video'}};
   })();
-  let scope=LS.get('tts.scope','all'), pscope=LS.get('tts.pscope','all'), tlang=LS.get('tts.lang',null), rate=+LS.get('tts.rate',1);
+  let scope=LS.get('tts.scope','all'), pscope=LS.get('tts.pscope','all'), tlang=LS.get('tts.lang',null);
+  // Speed: always a finite number from the list offered in #ttsRate (a bad stored value falls back to 1).
+  const RATES=[0.75,0.9,1,1.1,1.25,1.5];
+  const normRate=v=>{ v=parseFloat(v); return RATES.includes(v)?v:1 };
+  let rate=normRate(LS.get('tts.rate',1));
   const MKPREF=['mk','sr','bg','ru'], LNAME={mk:'Macedonian',sr:'Serbian',bg:'Bulgarian',ru:'Russian'}, LNAME_MK={mk:'македонски',sr:'српски',bg:'бугарски',ru:'руски'};
   const vl=v=>(v.lang||'').replace('_','-').toLowerCase();
   function voices(){try{return ok?(S.getVoices()||[]).filter(v=>!NOVELTY.test(v.name||'')):[]}catch(e){return []}}
@@ -707,12 +711,46 @@ const TTS=(function(){
     parts.forEach(p=>{ offs.push(o); o+=p.length+1 });
     const u=new SpeechSynthesisUtterance(parts.join(' ')); st.u=u;   // keep a reference: Chrome drops events of collected utterances
     if(v){u.voice=v;u.lang=v.lang} else u.lang=it.L==='en'?'en-AU':'mk-MK';
-    u.rate=rate; u.pitch=1;
+    u.rate=Number(rate)||1; u.pitch=1;
     u.onboundary=e=>{ if(my!==st.token||!e||typeof e.charIndex!=='number') return; let j=0; while(j+1<offs.length&&e.charIndex>=offs[j+1]) j++; if(st.i!==g[j]){ st.i=g[j]; status() } };
     u.onend=()=>{ if(my!==st.token) return; st.i=last+1; speakNext() };
     u.onerror=e=>{ if(my!==st.token) return; if(e&&(e.error==='interrupted'||e.error==='canceled')) return; st.i=last+1; speakNext() };
     highlight(it); status();
-    try{ S.speak(u) }catch(e){ st.i=last+1; setTimeout(speakNext,0) }
+    scheduleSpeak(u, my, ()=>{ st.i=last+1; speakNext() });
+  }
+  /* iOS/macOS Safari: an utterance passed to speak() straight after cancel() can be dropped or never fire its
+     start/end events (WebKit bug 238189), so reading stalls after a speed or voice change. When something was
+     cancelled (or spoken) a moment ago, wait ~120 ms before speak(). A watchdog also moves on if the engine never
+     reports the end of an utterance (estimated from its length and rate). */
+  const IOS_DELAY=120;
+  let lastCancel=0, lastSpeakEnd=0, wd=null, speakTimer=null;
+  const isAppleUA=()=>/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent||'')||(/Mac/.test(navigator.platform||'')&&navigator.maxTouchPoints>1);
+  function clearTimers(){ if(wd){clearTimeout(wd);wd=null} if(speakTimer){clearTimeout(speakTimer);speakTimer=null} }
+  function cancelS(){ let busy=false; try{ busy=!!(S.speaking||S.pending) }catch(e){} clearTimers(); try{S.cancel()}catch(e){} if(busy) lastCancel=Date.now() }   // only a cancel that interrupts speech needs the iOS delay
+  function scheduleSpeak(u,my,fail){
+    clearTimers();
+    const recent=Date.now()-lastCancel<300;
+    const wait=(isAppleUA()&&recent)?IOS_DELAY:0;
+    const go=()=>{ speakTimer=null; if(my!==st.token||!st.playing||st.paused) return;
+      let started=false, done=false, tries=0;
+      const fin=u.onend;
+      u.onstart=()=>{ started=true };
+      u.onend=e=>{ if(done) return; done=true; if(wd){clearTimeout(wd);wd=null} lastSpeakEnd=Date.now(); fin&&fin(e) };
+      const oerr=u.onerror;
+      u.onerror=e=>{ if(done) return; if(e&&(e.error==='interrupted'||e.error==='canceled')){ done=true; if(wd){clearTimeout(wd);wd=null} } oerr&&oerr(e) };
+      const say=()=>{ try{ S.speak(u) }catch(e){ if(my===st.token) setTimeout(fail,0) } };
+      say();
+      const words=u.text.split(/\s+/).filter(Boolean).length;
+      const est=1500+words*650/(u.rate||1);
+      wd=setTimeout(function check(){ wd=null; if(done||my!==st.token||!st.playing||st.paused) return;
+          let busy=false; try{ busy=!!(S.speaking||S.pending) }catch(e){}
+          if(busy&&started){ wd=setTimeout(check,1500); return }       // still talking: keep waiting
+          if(!busy&&!started&&tries<1){ tries++; say(); wd=setTimeout(check,est); return }   // dropped by the engine: try once more
+          if(busy&&!started&&Date.now()-t0<est*3){ wd=setTimeout(check,1500); return }
+          done=true; lastSpeakEnd=Date.now(); fin&&fin({type:'watchdog'}) }, est);
+      const t0=Date.now();
+    };
+    if(wait) speakTimer=setTimeout(go,wait); else go();
   }
   function status(){
     const u=ui(); $('#ttsPlay').textContent=st.playing&&!st.paused?'❚❚':'▶'; $('#ttsPlay').setAttribute('aria-label',st.playing&&!st.paused?'Pause':'Play');
@@ -729,13 +767,13 @@ const TTS=(function(){
     if(c==='prayers'){ const d=await loadPrayers(); st.q=buildPrayers(d,pscope,L); st.key=c+pscope+L }
     else { const r=await getDay(c); st.q=(L==='both'?['en','mk']:[L]).flatMap(x=>build(r.day,scope,x)); st.key=c+scope+L }
     st.i=0; st.date=c;
-    st.token++; try{S.cancel()}catch(e){}
+    st.token++; cancelS();
     st.playing=true; st.paused=false; speakNext();
   }
-  function pause(){ st.token++; st.paused=true; Awake.off(); try{S.cancel()}catch(e){} status() }   // cancel+restart chunk: reliable on iOS and Android
-  function resume(){ st.paused=false; st.token++; Awake.on(); speakNext() }
-  function stop(finished){ st.token++; Awake.off(); try{S.cancel()}catch(e){} st.playing=false; st.paused=false; st.i=0; clearHl(); status(); if(finished===true) $('#ttsNow').textContent=ui().done }
-  function restartChunk(){ if(st.playing&&!st.paused){ st.token++; try{S.cancel()}catch(e){} speakNext() } }
+  function pause(){ st.token++; st.paused=true; Awake.off(); cancelS(); status() }   // cancel+restart chunk: reliable on iOS and Android
+  function resume(){ st.paused=false; st.token++; Awake.on(); speakNext() }   // speaks the current chunk afresh, so it uses the current speed
+  function stop(finished){ st.token++; Awake.off(); cancelS(); st.playing=false; st.paused=false; st.i=0; clearHl(); status(); if(finished===true) $('#ttsNow').textContent=ui().done }
+  function restartChunk(){ if(st.playing&&!st.paused){ st.token++; cancelS(); speakNext() } }   // while paused: nothing to do, Play (resume) starts the chunk at the new speed
 
   // Tip shown under the voice pickers when only the standard (robotic-sounding) voices are in use on an Apple device.
   function tip(){
@@ -747,9 +785,11 @@ const TTS=(function(){
   const SAMPLE={en:'Glory to God for all things. Today we remember the saints of the day.',mk:'Слава на Бога за сè. Денес ги славиме светителите на денот.'};
   function preview(L){
     if(st.playing&&!st.paused){ restartChunk(); return }
-    const v=voiceFor(L); if(!v) return; try{S.cancel()}catch(e){}
-    const u=new SpeechSynthesisUtterance(L==='mk'?translit(SAMPLE.mk,vl(v).split('-')[0]):SAMPLE.en); u.voice=v; u.lang=v.lang; u.rate=rate; u.pitch=1;
-    try{ S.speak(u) }catch(e){}
+    const v=voiceFor(L); if(!v) return; const wasBusy=(()=>{try{return S.speaking||S.pending}catch(e){return false}})();
+    try{S.cancel()}catch(e){} lastCancel=Date.now();
+    const u=new SpeechSynthesisUtterance(L==='mk'?translit(SAMPLE.mk,vl(v).split('-')[0]):SAMPLE.en); u.voice=v; u.lang=v.lang; u.rate=Number(rate)||1; u.pitch=1;
+    const say=()=>{ try{ S.speak(u) }catch(e){} };
+    if(wasBusy&&isAppleUA()) setTimeout(say,IOS_DELAY); else say();
   }
   function fillVoices(){
     [['en','#ttsVoiceEn'],['mk','#ttsVoiceMk']].forEach(([L,id])=>{
@@ -787,7 +827,10 @@ const TTS=(function(){
     $('#ttsClose').onclick=()=>{ stop(); $('#ttsBar').hidden=true; document.body.style.paddingBottom='' };
     $('#ttsScope').onchange=e=>{ if(prayersOpen){ pscope=e.target.value; LS.set('tts.pscope',pscope) } else { scope=e.target.value; LS.set('tts.scope',scope) } if(st.playing) start() };
     $('#ttsLang').onchange=e=>{ tlang=e.target.value; LS.set('tts.lang',tlang); fillVoices(); if(st.playing) start() };
-    $('#ttsRate').onchange=e=>{ rate=+e.target.value; LS.set('tts.rate',rate); restartChunk() };
+    const onRate=e=>{ const v=parseFloat(e.target.value); if(!isFinite(v)||v<=0||v===rate) return;
+      rate=v; LS.set('tts.rate',rate);
+      restartChunk() };
+    $('#ttsRate').onchange=onRate; $('#ttsRate').oninput=onRate;   // 'input' too: some mobile pickers report the choice early
     $('#ttsPrevEn').onclick=()=>preview('en'); $('#ttsPrevMk').onclick=()=>preview('mk');
     $('#ttsVoiceEn').onchange=e=>{ LS.set('tts.voice.en',e.target.value); restartChunk() };
     $('#ttsVoiceMk').onchange=e=>{ LS.set('tts.voice.mk',e.target.value); status(); restartChunk() };
